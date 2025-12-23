@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Memory Game Pro | Vue.js 3</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="app" :class="['app', `theme-${currentTheme}`]">
+        <!-- Particles Background -->
+        <div class="particles">
+            <div v-for="n in 20" :key="n" class="particle"></div>
+        </div>
+
+        <div class="game-container">
+            <!-- Header -->
+            <header class="game-header">
+                <div class="logo">
+                    <i class="fas fa-brain"></i>
+                    <h1>Memory<span>Pro</span></h1>
+                </div>
+                <nav class="nav-actions">
+                    <button @click="toggleTheme" class="btn-icon" title="Changer de thème">
+                        <i :class="currentTheme === 'dark' ? 'fas fa-sun' : 'fas fa-moon'"></i>
+                    </button>
+                    <button @click="toggleSound" class="btn-icon" title="Son">
+                        <i :class="soundEnabled ? 'fas fa-volume-up' : 'fas fa-volume-mute'"></i>
+                    </button>
+                    <button @click="showLeaderboard = true" class="btn-icon" title="Classement">
+                        <i class="fas fa-trophy"></i>
+                    </button>
+                </nav>
+            </header>
+
+            <!-- Main Menu -->
+            <transition name="fade" mode="out-in">
+                <div v-if="currentScreen === 'menu'" class="screen menu-screen">
+                    <div class="menu-card">
+                        <h2 class="menu-title">Bienvenue !</h2>
+                        <p class="menu-subtitle">Teste ta mémoire et bats des records</p>
+                        
+                        <div class="menu-options">
+                            <button @click="setGameMode('solo')" class="menu-btn primary">
+                                <i class="fas fa-user"></i>
+                                <span>Mode Solo</span>
+                            </button>
+                            <button @click="setGameMode('versus')" class="menu-btn secondary">
+                                <i class="fas fa-users"></i>
+                                <span>Mode VS (2 joueurs)</span>
+                            </button>
+                        </div>
+
+                        <div class="quick-stats" v-if="bestScore > 0">
+                            <div class="quick-stat">
+                                <i class="fas fa-star"></i>
+                                <span>Meilleur score: {{ bestScore }}</span>
+                            </div>
+                            <div class="quick-stat">
+                                <i class="fas fa-gamepad"></i>
+                                <span>Parties jouées: {{ totalGamesPlayed }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </transition>
+
+            <!-- Difficulty Selection -->
+            <transition name="slide-up" mode="out-in">
+                <div v-if="currentScreen === 'difficulty'" class="screen difficulty-screen">
+                    <button @click="currentScreen = 'menu'" class="back-btn">
+                        <i class="fas fa-arrow-left"></i> Retour
+                    </button>
+                    
+                    <h2 class="screen-title">Choisis la difficulté</h2>
+                    
+                    <div class="difficulty-grid">
+                        <div 
+                            v-for="diff in difficulties" 
+                            :key="diff.id"
+                            class="difficulty-card"
+                            :class="diff.id"
+                            @click="selectDifficulty(diff)"
+                        >
+                            <div class="diff-icon">{{ diff.icon }}</div>
+                            <h3>{{ diff.name }}</h3>
+                            <p>{{ diff.cards }} cartes</p>
+                            <div class="diff-stars">
+                                <i v-for="s in diff.stars" :key="s" class="fas fa-star"></i>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Player Names for VS Mode -->
+                    <div v-if="gameMode === 'versus'" class="player-names">
+                        <div class="input-group">
+                            <label>Joueur 1</label>
+                            <input v-model="players[0].name" type="text" placeholder="Nom du joueur 1">
+                        </div>
+                        <div class="input-group">
+                            <label>Joueur 2</label>
+                            <input v-model="players[1].name" type="text" placeholder="Nom du joueur 2">
+                        </div>
+                    </div>
+
+                    <!-- Theme Selection -->
+                    <div class="card-theme-selector">
+                        <h3>Thème des cartes</h3>
+                        <div class="theme-options">
+                            <button 
+                                v-for="theme in cardThemes" 
+                                :key="theme.id"
+                                :class="['theme-btn', { active: selectedCardTheme === theme.id }]"
+                                @click="selectedCardTheme = theme.id"
+                            >
+                                {{ theme.preview }}
+                                <span>{{ theme.name }}</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </transition>
+
+            <!-- Game Screen -->
+            <transition name="fade" mode="out-in">
+                <div v-if="currentScreen === 'game'" class="screen game-screen">
+                    <!-- Game Stats Bar -->
+                    <div class="game-stats-bar">
+                        <div v-if="gameMode === 'versus'" class="players-score">
+                            <div 
+                                v-for="(player, idx) in players" 
+                                :key="idx"
+                                :class="['player-score', { active: currentPlayer === idx }]"
+                            >
+                                <span class="player-name">{{ player.name }}</span>
+                                <span class="player-points">{{ player.score }} pts</span>
+                            </div>
+                        </div>
+                        
+                        <div v-else class="solo-stats">
+                            <div class="stat-item">
+                                <i class="fas fa-star"></i>
+                                <span class="stat-value">{{ score }}</span>
+                                <span class="stat-label">Score</span>
+                            </div>
+                            <div class="stat-item">
+                                <i class="fas fa-hand-pointer"></i>
+                                <span class="stat-value">{{ moves }}</span>
+                                <span class="stat-label">Coups</span>
+                            </div>
+                            <div class="stat-item">
+                                <i class="fas fa-layer-group"></i>
+                                <span class="stat-value">{{ matchedPairs }}/{{ totalPairs }}</span>
+                                <span class="stat-label">Paires</span>
+                            </div>
+                            <div class="stat-item timer" :class="{ warning: timer > 120 }">
+                                <i class="fas fa-clock"></i>
+                                <span class="stat-value">{{ formattedTime }}</span>
+                                <span class="stat-label">Temps</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Combo Indicator -->
+                    <transition name="bounce">
+                        <div v-if="comboCount > 1" class="combo-indicator">
+                            <span class="combo-text">🔥 COMBO x{{ comboCount }}</span>
+                            <span class="combo-bonus">+{{ comboBonus }} pts</span>
+                        </div>
+                    </transition>
+
+                    <!-- Game Board -->
+                    <div class="game-board" :class="[gridClass]">
+                        <div 
+                            v-for="(card, index) in cards" 
+                            :key="card.id"
+                            class="card"
+                            :class="{ 
+                                flipped: card.isFlipped, 
+                                matched: card.isMatched,
+                                hint: card.isHint
+                            }"
+                            :style="{ '--delay': index * 0.05 + 's' }"
+                            @click="flipCard(index)"
+                        >
+                            <div class="card-inner">
+                                <div class="card-front">
+                                    <div class="card-pattern"></div>
+                                    <i class="fas fa-question"></i>
+                                </div>
+                                <div class="card-back">
+                                    <span class="card-symbol">{{ card.symbol }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Game Controls -->
+                    <div class="game-controls">
+                        <button @click="useHint" :disabled="hintsRemaining === 0" class="control-btn hint-btn">
+                            <i class="fas fa-lightbulb"></i>
+                            <span>Indice ({{ hintsRemaining }})</span>
+                        </button>
+                        <button @click="pauseGame" class="control-btn">
+                            <i :class="isPaused ? 'fas fa-play' : 'fas fa-pause'"></i>
+                            <span>{{ isPaused ? 'Reprendre' : 'Pause' }}</span>
+                        </button>
+                        <button @click="confirmQuit = true" class="control-btn quit-btn">
+                            <i class="fas fa-door-open"></i>
+                            <span>Quitter</span>
+                        </button>
+                    </div>
+                </div>
+            </transition>
+
+            <!-- Victory Modal -->
+            <transition name="modal">
+                <div v-if="showVictory" class="modal-overlay" @click.self="showVictory = false">
+                    <div class="modal victory-modal">
+                        <div class="confetti">
+                            <div v-for="n in 50" :key="n" class="confetti-piece" :style="getConfettiStyle(n)"></div>
+                        </div>
+                        
+                        <div class="victory-content">
+                            <div class="trophy-animation">
+                                <i class="fas fa-trophy"></i>
+                            </div>
+                            
+                            <h2 v-if="gameMode === 'solo'">Bravo !</h2>
+                            <h2 v-else>{{ getWinner }} gagne !</h2>
+                            
+                            <div class="victory-stats">
+                                <div class="v-stat">
+                                    <span class="v-label">Score Final</span>
+                                    <span class="v-value">{{ gameMode === 'solo' ? score : Math.max(players[0].score, players[1].score) }}</span>
+                                </div>
+                                <div class="v-stat">
+                                    <span class="v-label">Temps</span>
+                                    <span class="v-value">{{ formattedTime }}</span>
+                                </div>
+                                <div class="v-stat">
+                                    <span class="v-label">Coups</span>
+                                    <span class="v-value">{{ moves }}</span>
+                                </div>
+                                <div class="v-stat" v-if="comboMax > 1">
+                                    <span class="v-label">Meilleur Combo</span>
+                                    <span class="v-value">x{{ comboMax }}</span>
+                                </div>
+                            </div>
+
+                            <!-- New High Score -->
+                            <div v-if="isNewHighScore && gameMode === 'solo'" class="new-record">
+                                <i class="fas fa-crown"></i>
+                                Nouveau Record !
+                            </div>
+
+                            <!-- Save Score (Solo) -->
+                            <div v-if="gameMode === 'solo' && !scoreSaved" class="save-score">
+                                <input v-model="playerName" type="text" placeholder="Ton pseudo" maxlength="15">
+                                <button @click="saveScore" class="btn-save" :disabled="!playerName.trim()">
+                                    <i class="fas fa-save"></i> Sauvegarder
+                                </button>
+                            </div>
+
+                            <div class="victory-actions">
+                                <button @click="playAgain" class="btn-primary">
+                                    <i class="fas fa-redo"></i> Rejouer
+                                </button>
+                                <button @click="backToMenu" class="btn-secondary">
+                                    <i class="fas fa-home"></i> Menu
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </transition>
+
+            <!-- Pause Modal -->
+            <transition name="modal">
+                <div v-if="isPaused && !confirmQuit" class="modal-overlay">
+                    <div class="modal pause-modal">
+                        <h2><i class="fas fa-pause-circle"></i> Pause</h2>
+                        <p>Le jeu est en pause</p>
+                        <button @click="pauseGame" class="btn-primary">
+                            <i class="fas fa-play"></i> Reprendre
+                        </button>
+                    </div>
+                </div>
+            </transition>
+
+            <!-- Quit Confirmation -->
+            <transition name="modal">
+                <div v-if="confirmQuit" class="modal-overlay" @click.self="confirmQuit = false">
+                    <div class="modal confirm-modal">
+                        <h2><i class="fas fa-exclamation-triangle"></i> Quitter ?</h2>
+                        <p>Ta progression sera perdue !</p>
+                        <div class="confirm-actions">
+                            <button @click="confirmQuit = false" class="btn-secondary">Annuler</button>
+                            <button @click="quitGame" class="btn-danger">Quitter</button>
+                        </div>
+                    </div>
+                </div>
+            </transition>
+
+            <!-- Leaderboard Modal -->
+            <transition name="modal">
+                <div v-if="showLeaderboard" class="modal-overlay" @click.self="showLeaderboard = false">
+                    <div class="modal leaderboard-modal">
+                        <button @click="showLeaderboard = false" class="modal-close">
+                            <i class="fas fa-times"></i>
+                        </button>
+                        
+                        <h2><i class="fas fa-trophy"></i> Classement</h2>
+                        
+                        <div class="leaderboard-tabs">
+                            <button 
+                                v-for="diff in difficulties" 
+                                :key="diff.id"
+                                :class="['tab', { active: leaderboardTab === diff.id }]"
+                                @click="leaderboardTab = diff.id"
+                            >
+                                {{ diff.name }}
+                            </button>
+                        </div>
+
+                        <div class="leaderboard-list">
+                            <div v-if="getLeaderboard.length === 0" class="empty-leaderboard">
+                                <i class="fas fa-medal"></i>
+                                <p>Aucun score pour l'instant</p>
+                                <span>Sois le premier !</span>
+                            </div>
+                            
+                            <div 
+                                v-for="(entry, idx) in getLeaderboard" 
+                                :key="idx"
+                                :class="['leaderboard-entry', `rank-${idx + 1}`]"
+                            >
+                                <span class="rank">
+                                    <i v-if="idx === 0" class="fas fa-crown gold"></i>
+                                    <i v-else-if="idx === 1" class="fas fa-medal silver"></i>
+                                    <i v-else-if="idx === 2" class="fas fa-medal bronze"></i>
+                                    <span v-else>{{ idx + 1 }}</span>
+                                </span>
+                                <span class="entry-name">{{ entry.name }}</span>
+                                <span class="entry-score">{{ entry.score }} pts</span>
+                                <span class="entry-time">{{ entry.time }}</span>
+                            </div>
+                        </div>
+
+                        <button @click="clearLeaderboard" class="btn-clear" v-if="getLeaderboard.length > 0">
+                            <i class="fas fa-trash"></i> Effacer le classement
+                        </button>
+                    </div>
+                </div>
+            </transition>
+        </div>
+
+        <!-- Footer -->
+        <footer class="game-footer">
+            <p>Made with <i class="fas fa-heart"></i> using Vue.js 3</p>
+        </footer>
+    </div>
+
+    <script type="module" src="app.js"></script>
+</body>
+</html>
